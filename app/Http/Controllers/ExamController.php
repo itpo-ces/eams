@@ -383,6 +383,149 @@ class ExamController extends Controller
         }
     }
 
+    public function startExamEdited(Request $request)
+    {
+        try {
+            if (!$request->has('certified') || $request->certified !== '1') {
+                return back()->with('error', 'You must certify the statement before starting the exam.');
+            }
+
+            $exam = Exam::first();
+            if (!$exam) {
+                return back()->with('error', 'Exam is not available. Please contact the administrator.');
+            }
+
+            $totalNeeded = $exam->number_of_questions ?? 50;
+            if ($totalNeeded <= 0) {
+                return back()->with('error', 'Invalid number of questions for this exam.');
+            }
+
+            // Type and difficulty distributions
+            $typeDistribution = [
+                'multiple_choice' => 0.60,
+                'fill_in_the_blanks' => 0.20,
+                'true_or_false' => 0.15,
+                'yes_or_no' => 0.05
+            ];
+
+            $difficultyDistribution = [
+                'easy' => 0.50,
+                'moderate' => 0.30,
+                'difficult' => 0.15,
+                'extra_difficult' => 0.05
+            ];
+
+            // Fetch all active questions, group by type and difficulty
+            $allQuestions = $exam->questions()
+                ->where('is_active', 1)
+                ->get()
+                ->groupBy(['type', 'difficulty']);
+
+            // Step 1: Compute raw quotas (floating point)
+            $quotas = [];
+            foreach ($typeDistribution as $type => $typePct) {
+                foreach ($difficultyDistribution as $difficulty => $diffPct) {
+                    $raw = $totalNeeded * $typePct * $diffPct;
+                    $quotas[$type][$difficulty] = $raw;
+                }
+            }
+
+            // Step 2: Initial integer allocation using floor, and keep track of remainders
+            $allocated = [];
+            $remainders = [];
+            $totalAllocated = 0;
+            foreach ($quotas as $type => $difficulties) {
+                foreach ($difficulties as $difficulty => $raw) {
+                    $intPart = (int) floor($raw);
+                    $allocated[$type][$difficulty] = $intPart;
+                    $remainders[] = [
+                        'type' => $type,
+                        'difficulty' => $difficulty,
+                        'remainder' => $raw - $intPart
+                    ];
+                    $totalAllocated += $intPart;
+                }
+            }
+
+            // Step 3: Distribute the remaining slots (totalNeeded - totalAllocated) to the largest remainders
+            $remainingSlots = $totalNeeded - $totalAllocated;
+            usort($remainders, function ($a, $b) {
+                return $b['remainder'] <=> $a['remainder'];
+            });
+            for ($i = 0; $i < $remainingSlots && $i < count($remainders); $i++) {
+                $r = $remainders[$i];
+                $allocated[$r['type']][$r['difficulty']]++;
+            }
+
+            // Step 4: For each category, select the required number of random unique questions
+            $selectedQuestions = collect();
+            foreach ($allocated as $type => $difficulties) {
+                foreach ($difficulties as $difficulty => $needed) {
+                    if ($needed <= 0) continue;
+
+                    $available = $allQuestions->get($type, collect())
+                        ->get($difficulty, collect());
+
+                    if ($available->count() < $needed) {
+                        \Log::warning("Not enough {$type} - {$difficulty} questions. Needed {$needed}, got {$available->count()}. Taking all available.");
+                        $toTake = $available->count();
+                    } else {
+                        $toTake = $needed;
+                    }
+
+                    $taken = $available->shuffle()->take($toTake);
+                    $selectedQuestions = $selectedQuestions->concat($taken);
+                }
+            }
+
+            // Step 5: If still not enough (some categories had fewer than expected), fill remaining from ANY active question
+            $shortfall = $totalNeeded - $selectedQuestions->count();
+            if ($shortfall > 0) {
+                $alreadySelectedIds = $selectedQuestions->pluck('id')->toArray();
+                $extraQuestions = $exam->questions()
+                    ->where('is_active', 1)
+                    ->whereNotIn('id', $alreadySelectedIds)
+                    ->inRandomOrder()
+                    ->limit($shortfall)
+                    ->get();
+                $selectedQuestions = $selectedQuestions->concat($extraQuestions);
+            }
+
+            // Final safety check: if still not enough (should not happen if pool >= needed)
+            if ($selectedQuestions->count() < $totalNeeded) {
+                return back()->with('error', 'Not enough unique questions available for this exam. Please contact the administrator.');
+            }
+
+            // Shuffle final set
+            $questions = $selectedQuestions->shuffle();
+
+            // Initialize exam progress
+            $examinee = Examinee::where('token_id', session('token_id'))->first();
+            $examinee->update([
+                'last_question_number' => 1,
+                'exam_progress' => [
+                    'questions' => $questions->pluck('id')->toArray(),
+                    'answers' => []
+                ]
+            ]);
+
+            session([
+                'exam_started' => true,
+                'exam_start_time' => now()->toDateTimeString(),
+                'exam_end_time' => now()->addMinutes($exam->duration_minutes)->toDateTimeString(),
+                'questions' => $questions->pluck('id')->toArray(),
+                'current_question' => 0,
+                'answers' => []
+            ]);
+
+            return redirect()->route('exam.question', ['question_number' => 1]);
+
+        } catch (\Exception $e) {
+            \Log::error('startExam Error: ' . $e->getMessage());
+            return back()->with('error', 'An unexpected error occurred while starting the exam. Please try again.');
+        }
+    }
+
     public function showQuestion($question_number)
     {
         try {

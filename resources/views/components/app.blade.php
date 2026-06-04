@@ -74,7 +74,7 @@
             <div class="container">
                 <a class="navbar-brand fw-bold fs-4" href="{{ route('welcome') }}">
                     <img src="{{ asset('images/logo.jpg') }}" alt="Logo" class="d-inline-block align-top" style="width: 30px; height: 30px; margin-right: 10px;">
-                    <span class="header-title">Radio Communication Online Assessment</span>
+                    <span class="header-title">Electronic Assessment System</span>
                 </a>
                 @if(session()->has('exam_started'))
                 <div class="text-white" id="g-timer">
@@ -91,7 +91,7 @@
 
          <!-- Footer -->
         <footer class="text-muted mt-auto p-3 small text-center">
-            &copy; {{ date('Y') }} Radio Communication Online Assessment
+            &copy; {{ date('Y') }} Electronic Assessment System
         </footer>
     </div>
 

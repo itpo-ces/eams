@@ -214,14 +214,28 @@ class QuestionnaireController extends Controller
                     }
 
                     // Return the formatted data
+                    // return [
+                    //     'id' => $item->id,
+                    //     'exam' => $item->exam->title ?? 'None',
+                    //     'question' => $item->question_text,
+                    //     'type' => $item->type_label,
+                    //     'difficulty' => $item->difficulty_label,
+                    //     'answer' => $item->correct_answer,
+                    //     'options' => $decoded ? implode(', ', $decoded) : 'None',
+                    //     'status' => $status,
+                    //     'action' => $action
+                    // ];
+                    // Return the formatted data
                     return [
                         'id' => $item->id,
-                        'exam' => $item->exam->title ?? 'None',
-                        'question' => $item->question_text,
-                        'type' => $item->type_label,
-                        'difficulty' => $item->difficulty_label,
-                        'answer' => $item->correct_answer,
-                        'options' => $decoded ? implode(', ', $decoded) : 'None',
+                        'exam' => e($item->exam->title ?? 'None'),
+                        'question' => e($item->question_text),
+                        'type' => e($item->type_label),
+                        'difficulty' => e($item->difficulty_label),
+                        'answer' => e($item->correct_answer),
+                        'options' => $decoded
+                            ? e(implode(', ', $decoded))
+                            : 'None',
                         'status' => $status,
                         'action' => $action
                     ];
@@ -459,10 +473,10 @@ class QuestionnaireController extends Controller
             $skippedCount = 0;
             $skippedQuestions = [];
 
-            // // Fetch existing questions for duplicate checking (if needed)
-            // $existingQuestions = Question::pluck('question_text')->map(function ($text) {
-            //     return strtolower(trim($text));
-            // })->toArray();
+            // Fetch existing questions for duplicate checking (if needed)
+            $existingQuestions = Question::pluck('question_text')->map(function ($text) {
+                return strtolower(trim($text));
+            })->toArray();
 
             $exams = Exam::pluck('title', 'id')->toArray();
 
@@ -480,24 +494,24 @@ class QuestionnaireController extends Controller
                         'reason' => '',
                     ];
 
-                    // // Skip if question already exists (optional)
-                    // $questionText = strtolower(trim($row['question_text'] ?? ''));
-                    // if (in_array($questionText, $existingQuestions)) {
-                    //     $skippedRow['reason'] = 'Duplicate question';
-                    //     $skippedQuestions[] = $skippedRow;
-                    //     $skippedCount++;
-                    //     continue;
-                    // }
+                    // Skip if question already exists (optional)
+                    $questionText = strtolower(trim($row['question_text'] ?? ''));
+                    if (in_array($questionText, $existingQuestions)) {
+                        $skippedRow['reason'] = 'Duplicate question';
+                        $skippedQuestions[] = $skippedRow;
+                        $skippedCount++;
+                        continue;
+                    }
 
                     // Validate row
-                    // $validator = Validator::make($row, [
-                    //     'exam_id' => 'required|exists:exams,id',
-                    //     'question_text' => 'required|string|max:1000',
-                    //     'type' => 'required|in:multiple_choice,fill_in_the_blanks,true_or_false,yes_or_no',
-                    //     'difficulty' => 'required|in:easy,moderate,difficult,extra_difficult',
-                    //     'correct_answer' => 'required|string|max:255',
-                    //     'options' => 'required_if:type,multiple_choice|json',
-                    // ]);
+                    $validator = Validator::make($row, [
+                        'exam_id' => 'required|exists:exams,id',
+                        'question_text' => 'required|string|max:1000',
+                        'type' => 'required|in:multiple_choice,fill_in_the_blanks,true_or_false,yes_or_no',
+                        'difficulty' => 'required|in:easy,moderate,difficult,extra_difficult',
+                        'correct_answer' => 'required|string|max:255',
+                        'options' => 'required_if:type,multiple_choice|json',
+                    ]);
 
                     $rules = [
                         'exam_id' => 'required|exists:exams,id',
@@ -593,6 +607,4 @@ class QuestionnaireController extends Controller
             ], 500);
         }
     }
-
-
 }
