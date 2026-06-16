@@ -1,5 +1,4 @@
 <?php
-
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
@@ -7,14 +6,15 @@ use Illuminate\Database\Eloquent\Model;
 class Question extends Model
 {
     protected $table = 'questions';
-    
+
     protected $fillable = ['exam_id', 'question_text', 'type', 'difficulty', 'correct_answer', 'options', 'is_active'];
-    
+
     protected $casts = [
-        'options' => 'array',
-        'is_active' => 'boolean',
+        'options'        => 'array',
+        'correct_answer' => 'array',
+        'is_active'      => 'boolean',
     ];
-    
+
     public function exam()
     {
         return $this->belongsTo(Exam::class);
@@ -33,15 +33,14 @@ class Question extends Model
     public function getTypeLabelAttribute(): string
     {
         $labels = [
-            'multiple_choice'   => 'Multiple Choice',
-            'fill_in_the_blanks'=> 'Fill in the Blanks',
-            'true_or_false'     => 'True or False',
-            'yes_or_no'         => 'Yes or No',
+            'multiple_choice'    => 'Multiple Choice',
+            'fill_in_the_blanks' => 'Fill in the Blanks',
+            'true_or_false'      => 'True or False',
+            'yes_or_no'          => 'Yes or No',
         ];
 
         return $labels[$this->type] ?? $this->type;
     }
-
 
     public static function getDifficultyValues(): array
     {
@@ -52,9 +51,9 @@ class Question extends Model
     {
         $labels = [
             'easy'            => 'Easy',
-            'moderate'       => 'Moderate',
-            'difficult'      => 'Difficult',
-            'extra_difficult'=> 'Extra Difficult',
+            'moderate'        => 'Moderate',
+            'difficult'       => 'Difficult',
+            'extra_difficult' => 'Extra Difficult',
         ];
 
         return $labels[$this->difficulty] ?? $this->difficulty;
@@ -63,18 +62,18 @@ class Question extends Model
     public static function getEnumValues($column)
     {
         $type = \DB::select("SHOW COLUMNS FROM " . (new self)->getTable() . " WHERE Field = '{$column}'")[0]->Type;
-    
+
         preg_match('/^enum\((.*)\)$/', $type, $matches);
-    
+
         $enum = [];
         foreach (explode(',', $matches[1]) as $value) {
-            $v = trim($value, "'");
+            $v      = trim($value, "'");
             $enum[] = [
-                'id' => $v,
-                'description' => ucwords(strtoupper(str_replace('_', ' ', $v)))
+                'id'          => $v,
+                'description' => ucwords(strtoupper(str_replace('_', ' ', $v))),
             ];
         }
-    
+
         return $enum;
     }
 }

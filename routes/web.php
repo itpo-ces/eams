@@ -1,18 +1,17 @@
 <?php
 
-use App\Http\Controllers\Auth\Google2FAController;
-use App\Http\Controllers\Auth\UserController;
+use App\Http\Controllers\Admin\AnalysisController;
 use App\Http\Controllers\Admin\DashboardController;
-use App\Http\Controllers\Admin\QuestionnaireController;
 use App\Http\Controllers\Admin\ExaminationController;
 use App\Http\Controllers\Admin\ExamResultController;
 use App\Http\Controllers\Admin\ProfileController;
-use App\Http\Controllers\Admin\AnalysisController;
-use App\Http\Controllers\Admin\TokenController;
+use App\Http\Controllers\Admin\QuestionnaireController;
 use App\Http\Controllers\Admin\ResultController;
+use App\Http\Controllers\Admin\TokenController;
+use App\Http\Controllers\Auth\Google2FAController;
+use App\Http\Controllers\Auth\UserController;
 use App\Http\Controllers\ExamController;
 use Illuminate\Support\Facades\Route;
-use Illuminate\Support\Facades\Session;
 
 Route::get('/', function () {
     //  Session::flush();
@@ -23,24 +22,24 @@ Route::middleware(['exam.date', 'check.abandoned.exam'])->group(function () {
     Route::get('/exam/start', [ExamController::class, 'start'])->name('exam.start');
     Route::post('/exam/validate-token', [ExamController::class, 'validateToken'])->name('exam.validate-token');
     Route::get('/token/status/{tokenId}', [ExamController::class, 'checkTokenStatus']);
-    
+
     Route::middleware(['valid.token'])->group(function () {
         Route::get('/exam/privacy', [ExamController::class, 'privacy'])->name('exam.privacy');
         Route::post('/exam/accept-privacy', [ExamController::class, 'acceptPrivacy'])->name('exam.accept-privacy');
-        
+
         Route::middleware(['accepted.privacy'])->group(function () {
             Route::get('/exam/register', [ExamController::class, 'register'])->name('exam.register');
             Route::post('/exam/register', [ExamController::class, 'storeRegistration'])->name('exam.store-registration');
 
             Route::get('/get-subunits', [ExamController::class, 'getSubunits'])->name('getPersonnelSubunits');
             Route::get('/get-stations', [ExamController::class, 'getStations'])->name('getPersonnelStations');
-            
+
             Route::middleware(['registered.examinee'])->group(function () {
                 Route::get('/exam/instructions', [ExamController::class, 'instructions'])->name('exam.instructions');
                 Route::post('/exam/start-exam', [ExamController::class, 'startExam'])->name('exam.start-exam');
                 Route::get('/exam/resume', [ExamController::class, 'resumeExam'])->name('exam.resume')
-                        ->middleware(['valid.token', 'accepted.privacy', 'registered.examinee']);
-                
+                    ->middleware(['valid.token', 'accepted.privacy', 'registered.examinee']);
+
                 Route::middleware(['started.exam'])->group(function () {
                     Route::get('/exam/take', [ExamController::class, 'takeExam'])->name('exam.take');
                     Route::post('/exam/save-answer', [ExamController::class, 'saveAnswer'])->name('exam.save-answer');
@@ -112,21 +111,21 @@ Route::middleware(['auth', '2fa'])->group(function () {
     Route::get('/results/{id}', [ExamResultController::class, 'show'])->name('results.show');
 
     Route::get('/results/{id}/export/{type?}', [ExamResultController::class, 'exportResult'])
-            ->name('results.export')
-            ->where('type', 'excel|pdf');
+        ->name('results.export')
+        ->where('type', 'excel|pdf');
 
     Route::post('/results/export-all', [ExamResultController::class, 'exportAllResults'])
         ->name('results.export-all');
 
     ////////////////////////////////////////////////////
-        // Results Routes
+    // Results Routes
     Route::get('/resultss', [ResultController::class, 'index'])->name('resultss.auto.index');
     Route::post('/resultss/data', [ResultController::class, 'postResultsData'])->name('resultss.auto.data');
     Route::get('/resultss/{id}', [ResultController::class, 'show'])->name('resultss.auto.show');
 
     Route::get('/resultss/{id}/export/{type?}', [ResultController::class, 'exportResult'])
-            ->name('resultss.auto.export')
-            ->where('type', 'excel|pdf');
+        ->name('resultss.auto.export')
+        ->where('type', 'excel|pdf');
 
     // Token Management Routes
     Route::get('/tokens', [TokenController::class, 'index'])->name('tokens.index');

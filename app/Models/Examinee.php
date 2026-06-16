@@ -1,7 +1,7 @@
 <?php
-
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Model;
 
 class Examinee extends Model
@@ -10,7 +10,7 @@ class Examinee extends Model
 
     protected $fillable = [
         'token_id',
-        'rank', 
+        'rank',
         'first_name',
         'middle_name',
         'last_name',
@@ -22,25 +22,25 @@ class Examinee extends Model
         'last_question_number',
         'exam_progress',
         'accepted_privacy',
-        'accepted_certification'
+        'accepted_certification',
     ];
 
     protected $casts = [
-        'accepted_privacy' => 'boolean',
+        'accepted_privacy'       => 'boolean',
         'accepted_certification' => 'boolean',
-        'exam_progress' => 'array'
+        'exam_progress'          => 'array',
     ];
 
     public function getFullNameAttribute()
     {
         return strtoupper(trim("{$this->rank} {$this->first_name} {$this->middle_name} {$this->last_name}"));
     }
-    
+
     public function token()
     {
         return $this->belongsTo(Token::class);
     }
-    
+
     public function responses()
     {
         return $this->hasMany(ExamResponse::class);
@@ -48,13 +48,41 @@ class Examinee extends Model
 
     public function unit()
     {
-        return $this->belongsTo(Unit::class, 'unit','UnitId');
+        return $this->belongsTo(Unit::class, 'unit', 'UnitId');
     }
 
     public function getUnitDescriptionAttribute()
     {
         $unitId = (int) $this->unit;
         return Unit::find($unitId)->OrderNumberPrefix ?? 'N/A';
+    }
+
+    protected function firstName(): Attribute
+    {
+        return Attribute::make(
+            set: fn($value) => strtoupper(trim($value))
+        );
+    }
+
+    protected function middleName(): Attribute
+    {
+        return Attribute::make(
+            set: fn($value) => strtoupper(trim($value))
+        );
+    }
+
+    protected function lastName(): Attribute
+    {
+        return Attribute::make(
+            set: fn($value) => strtoupper(trim($value))
+        );
+    }
+
+    protected function qualifier(): Attribute
+    {
+        return Attribute::make(
+            set: fn($value) => $value ? strtoupper(trim($value)) : null
+        );
     }
 
 }

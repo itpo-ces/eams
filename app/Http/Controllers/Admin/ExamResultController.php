@@ -1,39 +1,35 @@
 <?php
-
 namespace App\Http\Controllers\Admin;
 
-use App\Http\Controllers\Controller;
-use Illuminate\Support\Facades\Validator;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
 use App\Exports\ExamResultExport;
 use App\Exports\ExamResultsExport;
-use Illuminate\Http\Request;
-use Maatwebsite\Excel\Facades\Excel;
-use Barryvdh\DomPDF\Facade\Pdf;
+use App\Http\Controllers\Controller;
 use App\Models\Exam;
 use App\Models\Examinee;
-use App\Models\ExamResponse;
-use App\Models\Question;
-use App\Models\Unit;
 use App\Models\ExamResult;
+use App\Models\Unit;
+use Barryvdh\DomPDF\Facade\Pdf;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
+use Maatwebsite\Excel\Facades\Excel;
 
 class ExamResultController extends Controller
 {
-        public function index()
+    public function index()
     {
-        $exams = Exam::all();
+        $exams     = Exam::all();
         $examinees = Examinee::with('responses')->get()->map(function ($examinee) {
-            $examinee->full_name = $examinee->rank . ' ' . $examinee->first_name . ' ' . 
-                                 $examinee->middle_name . ' ' . $examinee->last_name . ' ' . 
-                                 $examinee->qualifier;
+            $examinee->full_name = $examinee->rank . ' ' . $examinee->first_name . ' ' .
+            $examinee->middle_name . ' ' . $examinee->last_name . ' ' .
+            $examinee->qualifier;
             return $examinee;
         });
 
         // Get unique designations and units for filters
         $designations = Examinee::select('designation')->distinct()->get()->pluck('designation');
-        $units = Unit::whereIn('UnitId', Examinee::distinct()->pluck('unit'))
-                ->pluck('OrderNumberPrefix', 'UnitId');
+        $units        = Unit::whereIn('UnitId', Examinee::distinct()->pluck('unit'))
+            ->pluck('OrderNumberPrefix', 'UnitId');
 
         return view('admin.results', compact('exams', 'examinees', 'designations', 'units'));
     }
@@ -42,16 +38,16 @@ class ExamResultController extends Controller
     {
         try {
             $validator = Validator::make($request->all(), [
-                'examFilter' => 'nullable|string',
-                'nameFilter' => 'nullable|string',
+                'examFilter'        => 'nullable|string',
+                'nameFilter'        => 'nullable|string',
                 'designationFilter' => 'nullable|string',
-                'unitFilter' => 'nullable|string',
-                'start' => 'integer|min:0',
-                'length' => 'integer|min:1|max:1000',
-                'draw' => 'required|integer',
-                'order' => 'nullable|array',
-                'order.0.column' => 'nullable|integer',
-                'order.0.dir' => 'nullable|in:asc,desc'
+                'unitFilter'        => 'nullable|string',
+                'start'             => 'integer|min:0',
+                'length'            => 'integer|min:1|max:1000',
+                'draw'              => 'required|integer',
+                'order'             => 'nullable|array',
+                'order.0.column'    => 'nullable|integer',
+                'order.0.dir'       => 'nullable|in:asc,desc',
             ]);
 
             if ($validator->fails()) {
@@ -69,7 +65,7 @@ class ExamResultController extends Controller
             // Base query to get results with related data
             $query = ExamResult::with([
                 'examinee.unit',
-                'exam'
+                'exam',
             ])->select('exam_results.*');
 
             // Apply filters
@@ -78,19 +74,19 @@ class ExamResultController extends Controller
             }
 
             if (($validated['nameFilter'] ?? 'all') != 'all') {
-                $query->whereHas('examinee', function($q) use ($validated) {
+                $query->whereHas('examinee', function ($q) use ($validated) {
                     $q->where('id', $validated['nameFilter']);
                 });
             }
 
             if (($validated['designationFilter'] ?? 'all') != 'all') {
-                $query->whereHas('examinee', function($q) use ($validated) {
+                $query->whereHas('examinee', function ($q) use ($validated) {
                     $q->where('designation', $validated['designationFilter']);
                 });
             }
 
             if (($validated['unitFilter'] ?? 'all') != 'all') {
-                $query->whereHas('examinee', function($q) use ($validated) {
+                $query->whereHas('examinee', function ($q) use ($validated) {
                     $q->where('unit', $validated['unitFilter']);
                 });
             }
@@ -99,9 +95,9 @@ class ExamResultController extends Controller
             $totalData = $query->count();
 
             // Pagination
-            $start = $validated['start'] ?? 0;
+            $start  = $validated['start'] ?? 0;
             $length = $validated['length'] ?? 20;
-            
+
             if ($length == -1) {
                 $results = $query->skip($start)->get();
             } else {
@@ -114,33 +110,33 @@ class ExamResultController extends Controller
 
                 // Get the Description of unit
                 $unitDescription = $examinee->unit_description;
-                
+
                 return [
-                    'number' => $start + $index + 1,
-                    'id' => $result->id,
-                    'exam' => $result->exam->title ?? 'N/A',
-                    'name' => $examinee->full_name,
-                    'designation' => $examinee->designation,
-                    'unit' => $examinee->unit_description,
+                    'number'         => $start + $index + 1,
+                    'id'             => $result->id,
+                    'exam'           => $result->exam->title ?? 'N/A',
+                    'name'           => $examinee->full_name,
+                    'designation'    => $examinee->designation,
+                    'unit'           => $examinee->unit_description,
                     'total_question' => $result->total_questions,
-                    'score' => $result->score,
-                    'percentage' => $result->percentage . '%',
-                    'rating' => $result->rating,
-                    'action' => $this->getActionButtons($result)
+                    'score'          => $result->score,
+                    'percentage'     => $result->percentage . '%',
+                    'rating'         => $result->rating,
+                    'action'         => $this->getActionButtons($result),
                 ];
             });
 
             return response()->json([
-                'draw' => intval($validated['draw']),
-                'recordsTotal' => $totalData,
+                'draw'            => intval($validated['draw']),
+                'recordsTotal'    => $totalData,
                 'recordsFiltered' => $totalData,
-                'data' => $data
+                'data'            => $data,
             ]);
 
         } catch (\Exception $e) {
             \Log::error('Error in postResultsData: ' . $e->getMessage());
             return response()->json([
-                'message' => 'An error occurred while processing the request'
+                'message' => 'An error occurred while processing the request',
             ], 500);
         }
     }
@@ -148,22 +144,22 @@ class ExamResultController extends Controller
     private function getActionButtons($result)
     {
         return '<div class="btn-group btn-group-sm">
-            <a href="' . route('results.export', ['id' => $result->id, 'type' => 'excel']) . '" 
+            <a href="' . route('results.export', ['id' => $result->id, 'type' => 'excel']) . '"
                 class="btn btn-outline-success">
                 <i class="fas fa-file-excel"></i> Excel
             </a>
-            <a href="' . route('results.export', ['id' => $result->id, 'type' => 'pdf']) . '" 
+            <a href="' . route('results.export', ['id' => $result->id, 'type' => 'pdf']) . '"
                 class="btn btn-outline-danger">
                 <i class="fas fa-file-pdf"></i> PDF
             </a>
         </div>';
     }
 
-    public function exportResult($id, $type = 'excel')
+    public function exportResultOrig($id, $exam_id, $type = 'excel')
     {
         try {
             $result = ExamResult::with(['examinee', 'exam', 'examinee.responses.question'])
-                        ->findOrFail($id);
+                ->findOrFail($id);
 
             $filename = 'Exam_Result_' . str_replace(' ', '_', $result->examinee->full_name) . '_' . now()->format('Ymd_His');
 
@@ -174,7 +170,7 @@ class ExamResultController extends Controller
 
             // Default to Excel export
             return Excel::download(
-                new ExamResultExport($result), 
+                new ExamResultExport($result),
                 $filename . '.xlsx'
             );
 
@@ -184,14 +180,69 @@ class ExamResultController extends Controller
         }
     }
 
+    public function exportResult($id, $type = 'excel')
+    {
+        try {
+
+            $result = ExamResult::with([
+                'examinee',
+                'exam',
+                'examinee.responses.question',
+            ])->findOrFail($id);
+
+            // Only responses belonging to the current exam
+            $responses = $result->examinee->responses
+                ->filter(function ($response) use ($result) {
+                    return $response->question &&
+                    $response->question->exam_id == $result->exam_id;
+                })
+                ->values();
+
+            $filename = 'Exam_Result_' .
+            str_replace(' ', '_', $result->examinee->full_name) .
+            '_' .
+            now()->format('Ymd_His');
+
+            if ($type === 'pdf') {
+
+                $pdf = Pdf::loadView(
+                    'admin.exports.exam-result-pdf',
+                    [
+                        'result'    => $result,
+                        'responses' => $responses,
+                    ]
+                );
+
+                return $pdf->download($filename . '.pdf');
+            }
+
+            return Excel::download(
+                new ExamResultExport($result),
+                $filename . '.xlsx'
+            );
+
+        } catch (\Exception $e) {
+
+            \Log::error(
+                "Export failed for result ID {$id}: " .
+                $e->getMessage()
+            );
+
+            return back()->with(
+                'error',
+                'Failed to generate export. Please try again.'
+            );
+        }
+    }
+
     public function exportAllResults(Request $request)
     {
         try {
             $filters = [
-                'examFilter' => $request->input('examFilter', 'all'),
-                'nameFilter' => $request->input('nameFilter', 'all'),
+                'examFilter'        => $request->input('examFilter', 'all'),
+                'nameFilter'        => $request->input('nameFilter', 'all'),
                 'designationFilter' => $request->input('designationFilter', 'all'),
-                'unitFilter' => $request->input('unitFilter', 'all'),
+                'unitFilter'        => $request->input('unitFilter', 'all'),
             ];
 
             $filename = 'Exam_Results_' . now()->format('Ymd_His');

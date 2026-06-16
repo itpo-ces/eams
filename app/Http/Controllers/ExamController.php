@@ -1,18 +1,17 @@
 <?php
-
 namespace App\Http\Controllers;
 
+use App\Models\Exam;
+use App\Models\Examinee;
+use App\Models\ExamResponse;
+use App\Models\ExamResult;
+use App\Models\Question;
+use App\Models\Station;
+use App\Models\Subunit;
+use App\Models\Token;
+use App\Models\Unit;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
-use App\Models\Token;
-use App\Models\Examinee;
-use App\Models\Exam;
-use App\Models\Question;
-use App\Models\ExamResponse;
-use App\Models\Unit;
-use App\Models\Subunit;
-use App\Models\Station;
-use App\Models\ExamResult;
 
 class ExamController extends Controller
 {
@@ -32,12 +31,12 @@ class ExamController extends Controller
         }
         return view('exam.start', compact('examinee'));
     }
-    
+
     public function validateToken(Request $request)
     {
         try {
             $validator = Validator::make($request->all(), [
-                'token' => 'required|string'
+                'token' => 'required|string',
             ]);
 
             if ($validator->fails()) {
@@ -45,17 +44,17 @@ class ExamController extends Controller
             }
 
             $token = Token::where('token', $request->token)
-                        ->where(function($query) {
-                            $query->where('status', Token::STATUS_AVAILABLE)
-                                ->orWhere(function($q) {
-                                    // Allow reuse if same session
-                                    $q->where('status', Token::STATUS_IN_USE)
-                                        ->where('id', session('token_id'));
-                                });
-                        })
-                        ->first();
+                ->where(function ($query) {
+                    $query->where('status', Token::STATUS_AVAILABLE)
+                        ->orWhere(function ($q) {
+                            // Allow reuse if same session
+                            $q->where('status', Token::STATUS_IN_USE)
+                                ->where('id', session('token_id'));
+                        });
+                })
+                ->first();
 
-            if (!$token) {
+            if (! $token) {
                 return back()->with('error', 'Invalid token or token already in use by another examinee.');
             }
 
@@ -76,15 +75,15 @@ class ExamController extends Controller
     public function checkTokenStatus($tokenId)
     {
         $token = Token::find($tokenId);
-        
-        if (!$token) {
+
+        if (! $token) {
             return response()->json(['error' => 'Token not found'], 404);
         }
-        
+
         return response()->json([
-            'status' => $token->status,
-            'is_used' => $token->is_used,
-            'last_activity' => $token->updated_at
+            'status'        => $token->status,
+            'is_used'       => $token->is_used,
+            'last_activity' => $token->updated_at,
         ]);
     }
 
@@ -100,12 +99,12 @@ class ExamController extends Controller
 
         return view('exam.privacy');
     }
-    
+
     public function acceptPrivacy(Request $request)
     {
         try {
             $validator = Validator::make($request->all(), [
-                'accept' => 'required|accepted'
+                'accept' => 'required|accepted',
             ]);
 
             if ($validator->fails()) {
@@ -113,7 +112,7 @@ class ExamController extends Controller
             }
 
             // Ensure token_id exists in session
-            if (!session()->has('token_id')) {
+            if (! session()->has('token_id')) {
                 return back()->with('error', 'Session expired or invalid. Please enter your token again.');
             }
 
@@ -121,12 +120,12 @@ class ExamController extends Controller
                 ['token_id' => session('token_id')],
                 [
                     'accepted_privacy' => true,
-                    'rank' => 'Temporary',       // Default placeholder values
-                    'first_name' => 'Temporary',
-                    'last_name' => 'Temporary',
-                    'designation' => 'Temporary',
-                    'unit' => 'Temporary',
-                    'subunit' => 'Temporary'
+                    'rank'             => 'Temporary', // Default placeholder values
+                    'first_name'       => 'Temporary',
+                    'last_name'        => 'Temporary',
+                    'designation'      => 'Temporary',
+                    'unit'             => 'Temporary',
+                    'subunit'          => 'Temporary',
                 ]
             );
 
@@ -150,68 +149,56 @@ class ExamController extends Controller
         }
         // $units = Unit::where('IsActive', '=', '1')
         //             ->where('isRegionalBased', 1)->get();
-        
-        $units = Unit::where(function($query) {
-                $query->where('IsActive', '=', '1')
-                    ->where('isRegionalBased', 1);
-            })
-            ->orWhere('UnitId', 29)
-            ->get();
+
+        // $units = Unit::where(function ($query) {
+        //     $query->where('IsActive', '=', '1')
+        //         ->where('isRegionalBased', 1);
+        // })
+        //     ->orWhere('UnitId', 29)
+        //     ->get();
+
+        $units = Unit::where('IsActive', 1)->get();
 
         return view('exam.register', compact('units'));
     }
-    
+
     public function storeRegistration(Request $request)
     {
-         $validated = $request->validate([
-            'rank' => 'required|string',
-            'first_name' => 'required|string',
+        $validated = $request->validate([
+            'rank'        => 'required|string',
+            'first_name'  => 'required|string',
             'middle_name' => 'nullable|string',
-            'last_name' => 'required|string',
-            'qualifier' => 'nullable|string',
-            'designation' => 'required|string',
-            'manual_designation' => 'required_if:designation,Others|nullable|string',
-            'unit' => 'required|string',
-            'subunit' => 'nullable|string',
-            'station' => 'nullable|string',
+            'last_name'   => 'required|string',
+            'qualifier'   => 'nullable|string',
+            'unit'        => 'required|string',
+            'subunit'     => 'nullable|string',
+            'station'     => 'nullable|string',
         ]);
 
         try {
-            // If designation is "Others", use the manual_designation value
-            if ($validated['designation'] === 'Others') {
-                $validated['designation'] = $validated['manual_designation'];
-            }
-            // Ensure token_id exists in session
-            if (!session()->has('token_id')) {
+
+            if (! session()->has('token_id')) {
                 return back()->with('error', 'Session expired or invalid. Please enter your token again.');
             }
 
-            // Save or update examinee data
-            Examinee::updateOrCreate(
+            $examinee = Examinee::updateOrCreate(
                 ['token_id' => session('token_id')],
                 $validated
             );
 
-            // Get the examinee's information
-            $examinee = Examinee::where('token_id', session('token_id'))->first();
-
-            if (!$examinee) {
-                return redirect()->back()->with('error', 'Examinee registration failed. Please try again.');
-            }
-
-            // Construct full name
-            $fullName = strtoupper(trim("{$examinee->rank} {$examinee->first_name} {$examinee->middle_name} {$examinee->last_name} {$examinee->qualifier}"));
-
-            // Store in session
             session([
-                'examinee_full_name' => $fullName
+                'examinee_full_name' => $examinee->full_name,
             ]);
 
             return redirect()->route('exam.instructions');
+
         } catch (\Exception $e) {
+
             \Log::error('Store Registration Error: ' . $e->getMessage());
 
-            return back()->with('error', 'An error occurred during registration. Please try again.');
+            return back()
+                ->withInput()
+                ->with('error', 'An error occurred during registration. Please try again.');
         }
     }
 
@@ -232,13 +219,13 @@ class ExamController extends Controller
     {
         try {
             // Validate certification
-            if (!$request->has('certified') || $request->certified !== '1') {
+            if (! $request->has('certified') || $request->certified !== '1') {
                 return back()->with('error', 'You must certify the statement before starting the exam.');
             }
-            
-            $exam = Exam::first();
 
-            if (!$exam) {
+            $exam = Exam::where('is_active', 1)->first();
+
+            if (! $exam) {
                 return back()->with('error', 'Exam is not available. Please contact the administrator.');
             }
 
@@ -246,18 +233,18 @@ class ExamController extends Controller
 
             // Question type distribution
             $typeDistribution = [
-                'multiple_choice' => 0.60,
+                'multiple_choice'    => 0.60,
                 'fill_in_the_blanks' => 0.20,
-                'true_or_false' => 0.15,
-                'yes_or_no' => 0.05
+                'true_or_false'      => 0.15,
+                'yes_or_no'          => 0.05,
             ];
 
             // Difficulty distribution
             $difficultyDistribution = [
-                'easy' => 0.50,
-                'moderate' => 0.30,
-                'difficult' => 0.15,
-                'extra_difficult' => 0.05
+                'easy'            => 0.50,
+                'moderate'        => 0.30,
+                'difficult'       => 0.15,
+                'extra_difficult' => 0.05,
             ];
 
             // First get all active questions grouped by type and difficulty
@@ -267,7 +254,7 @@ class ExamController extends Controller
                 ->groupBy(['type', 'difficulty']);
 
             $selectedQuestions = collect();
-            $targetCounts = [];
+            $targetCounts      = [];
 
             // Calculate target counts for each category without rounding
             foreach ($typeDistribution as $type => $typePercent) {
@@ -279,7 +266,7 @@ class ExamController extends Controller
             // First pass - floor all counts
             foreach ($targetCounts as $type => $difficulties) {
                 foreach ($difficulties as $difficulty => $count) {
-                    $toTake = floor($count);
+                    $toTake    = floor($count);
                     $available = $allQuestions->get($type, collect())
                         ->get($difficulty, collect())
                         ->shuffle();
@@ -288,7 +275,7 @@ class ExamController extends Controller
                         \Log::warning("Not enough {$type} - {$difficulty} questions. Needed {$toTake}, got {$available->count()}.");
                     }
 
-                    $questions = $available->take($toTake);
+                    $questions         = $available->take($toTake);
                     $selectedQuestions = $selectedQuestions->concat($questions);
                 }
             }
@@ -301,11 +288,11 @@ class ExamController extends Controller
                 $flattenedTargets = [];
                 foreach ($targetCounts as $type => $difficulties) {
                     foreach ($difficulties as $difficulty => $count) {
-                        $fraction = $count - floor($count);
+                        $fraction           = $count - floor($count);
                         $flattenedTargets[] = [
-                            'type' => $type,
+                            'type'       => $type,
                             'difficulty' => $difficulty,
-                            'fraction' => $fraction
+                            'fraction'   => $fraction,
                         ];
                     }
                 }
@@ -316,7 +303,9 @@ class ExamController extends Controller
                 });
 
                 foreach ($flattenedTargets as $target) {
-                    if ($remaining <= 0) break;
+                    if ($remaining <= 0) {
+                        break;
+                    }
 
                     $available = $allQuestions->get($target['type'], collect())
                         ->get($target['difficulty'], collect())
@@ -324,7 +313,7 @@ class ExamController extends Controller
 
                     // Pick one unique question if possible
                     $extra = $available->first(function ($q) use ($selectedQuestions) {
-                        return !$selectedQuestions->contains('id', $q->id);
+                        return ! $selectedQuestions->contains('id', $q->id);
                     });
 
                     if ($extra) {
@@ -334,19 +323,24 @@ class ExamController extends Controller
                 }
             }
 
-            // Final balancing loop (fill-up from ANY active question if still short)
-            while ($remaining > 0) {
+            // FINAL LOOP: Fill up any remaining slots from ANY active question (the fix is here)
+            $attempts = 0;
+            while ($remaining > 0 && $attempts < 1000) { // Safety counter
                 $extra = $exam->questions()
                     ->where('is_active', 1)
                     ->inRandomOrder()
                     ->first();
 
-                if ($extra && !$selectedQuestions->contains('id', $extra->id)) {
+                if (! $extra) {
+                    break; // No more questions available in the database
+                }
+
+                if (! $selectedQuestions->contains('id', $extra->id)) {
                     $selectedQuestions->push($extra);
                     $remaining--;
-                } else {
-                    break; // no more unique questions available
                 }
+                // If duplicate, do NOT break; just continue trying
+                $attempts++;
             }
 
             // Final shuffle
@@ -360,162 +354,20 @@ class ExamController extends Controller
             $examinee = Examinee::where('token_id', session('token_id'))->first();
             $examinee->update([
                 'last_question_number' => 1, // Start at question 1
-                'exam_progress' => [
+                'exam_progress'        => [
                     'questions' => $questions->pluck('id')->toArray(),
-                    'answers' => []
-                ]
+                    'answers'   => [],
+                ],
             ]);
-            
+
             // Set session data
             session([
-                'exam_started' => true,
-                'exam_start_time' => now()->toDateTimeString(),
-                'exam_end_time' => now()->addMinutes($exam->duration_minutes)->toDateTimeString(),
-                'questions' => $questions->pluck('id')->toArray(),
+                'exam_started'     => true,
+                'exam_start_time'  => now()->toDateTimeString(),
+                'exam_end_time'    => now()->addMinutes($exam->duration_minutes)->toDateTimeString(),
+                'questions'        => $questions->pluck('id')->toArray(),
                 'current_question' => 0,
-                'answers' => []
-            ]);
-
-            return redirect()->route('exam.question', ['question_number' => 1]);
-        } catch (\Exception $e) {
-            \Log::error('startExam Error: ' . $e->getMessage());
-            return back()->with('error', 'An unexpected error occurred while starting the exam. Please try again.');
-        }
-    }
-
-    public function startExamEdited(Request $request)
-    {
-        try {
-            if (!$request->has('certified') || $request->certified !== '1') {
-                return back()->with('error', 'You must certify the statement before starting the exam.');
-            }
-
-            $exam = Exam::first();
-            if (!$exam) {
-                return back()->with('error', 'Exam is not available. Please contact the administrator.');
-            }
-
-            $totalNeeded = $exam->number_of_questions ?? 50;
-            if ($totalNeeded <= 0) {
-                return back()->with('error', 'Invalid number of questions for this exam.');
-            }
-
-            // Type and difficulty distributions
-            $typeDistribution = [
-                'multiple_choice' => 0.60,
-                'fill_in_the_blanks' => 0.20,
-                'true_or_false' => 0.15,
-                'yes_or_no' => 0.05
-            ];
-
-            $difficultyDistribution = [
-                'easy' => 0.50,
-                'moderate' => 0.30,
-                'difficult' => 0.15,
-                'extra_difficult' => 0.05
-            ];
-
-            // Fetch all active questions, group by type and difficulty
-            $allQuestions = $exam->questions()
-                ->where('is_active', 1)
-                ->get()
-                ->groupBy(['type', 'difficulty']);
-
-            // Step 1: Compute raw quotas (floating point)
-            $quotas = [];
-            foreach ($typeDistribution as $type => $typePct) {
-                foreach ($difficultyDistribution as $difficulty => $diffPct) {
-                    $raw = $totalNeeded * $typePct * $diffPct;
-                    $quotas[$type][$difficulty] = $raw;
-                }
-            }
-
-            // Step 2: Initial integer allocation using floor, and keep track of remainders
-            $allocated = [];
-            $remainders = [];
-            $totalAllocated = 0;
-            foreach ($quotas as $type => $difficulties) {
-                foreach ($difficulties as $difficulty => $raw) {
-                    $intPart = (int) floor($raw);
-                    $allocated[$type][$difficulty] = $intPart;
-                    $remainders[] = [
-                        'type' => $type,
-                        'difficulty' => $difficulty,
-                        'remainder' => $raw - $intPart
-                    ];
-                    $totalAllocated += $intPart;
-                }
-            }
-
-            // Step 3: Distribute the remaining slots (totalNeeded - totalAllocated) to the largest remainders
-            $remainingSlots = $totalNeeded - $totalAllocated;
-            usort($remainders, function ($a, $b) {
-                return $b['remainder'] <=> $a['remainder'];
-            });
-            for ($i = 0; $i < $remainingSlots && $i < count($remainders); $i++) {
-                $r = $remainders[$i];
-                $allocated[$r['type']][$r['difficulty']]++;
-            }
-
-            // Step 4: For each category, select the required number of random unique questions
-            $selectedQuestions = collect();
-            foreach ($allocated as $type => $difficulties) {
-                foreach ($difficulties as $difficulty => $needed) {
-                    if ($needed <= 0) continue;
-
-                    $available = $allQuestions->get($type, collect())
-                        ->get($difficulty, collect());
-
-                    if ($available->count() < $needed) {
-                        \Log::warning("Not enough {$type} - {$difficulty} questions. Needed {$needed}, got {$available->count()}. Taking all available.");
-                        $toTake = $available->count();
-                    } else {
-                        $toTake = $needed;
-                    }
-
-                    $taken = $available->shuffle()->take($toTake);
-                    $selectedQuestions = $selectedQuestions->concat($taken);
-                }
-            }
-
-            // Step 5: If still not enough (some categories had fewer than expected), fill remaining from ANY active question
-            $shortfall = $totalNeeded - $selectedQuestions->count();
-            if ($shortfall > 0) {
-                $alreadySelectedIds = $selectedQuestions->pluck('id')->toArray();
-                $extraQuestions = $exam->questions()
-                    ->where('is_active', 1)
-                    ->whereNotIn('id', $alreadySelectedIds)
-                    ->inRandomOrder()
-                    ->limit($shortfall)
-                    ->get();
-                $selectedQuestions = $selectedQuestions->concat($extraQuestions);
-            }
-
-            // Final safety check: if still not enough (should not happen if pool >= needed)
-            if ($selectedQuestions->count() < $totalNeeded) {
-                return back()->with('error', 'Not enough unique questions available for this exam. Please contact the administrator.');
-            }
-
-            // Shuffle final set
-            $questions = $selectedQuestions->shuffle();
-
-            // Initialize exam progress
-            $examinee = Examinee::where('token_id', session('token_id'))->first();
-            $examinee->update([
-                'last_question_number' => 1,
-                'exam_progress' => [
-                    'questions' => $questions->pluck('id')->toArray(),
-                    'answers' => []
-                ]
-            ]);
-
-            session([
-                'exam_started' => true,
-                'exam_start_time' => now()->toDateTimeString(),
-                'exam_end_time' => now()->addMinutes($exam->duration_minutes)->toDateTimeString(),
-                'questions' => $questions->pluck('id')->toArray(),
-                'current_question' => 0,
-                'answers' => []
+                'answers'          => [],
             ]);
 
             return redirect()->route('exam.question', ['question_number' => 1]);
@@ -530,12 +382,12 @@ class ExamController extends Controller
     {
         try {
             // Check if we need to resume exam
-            if (!session()->has('exam_started') && session()->has('token_id')) {
+            if (! session()->has('exam_started') && session()->has('token_id')) {
                 return $this->resumeExam();
             }
 
             // Validate exam session
-            if (!session()->has('exam_started')) {
+            if (! session()->has('exam_started')) {
                 return redirect()->route('exam.instructions')->with('error', 'Please start the exam first.');
             }
 
@@ -552,10 +404,10 @@ class ExamController extends Controller
             if ($examinee) {
                 $examinee->update([
                     'last_question_number' => $question_number,
-                    'exam_progress' => [
+                    'exam_progress'        => [
                         'questions' => session('questions'),
-                        'answers' => session('answers', [])
-                    ]
+                        'answers'   => session('answers', [])
+                    ],
                 ]);
             }
 
@@ -568,60 +420,60 @@ class ExamController extends Controller
             // Get current question
             $question = Question::find(session('questions')[$question_number - 1]);
 
-            if (!$question) {
+            if (! $question) {
                 return redirect()->route('exam.instructions')->with('error', 'Question not found.');
             }
 
             return view('exam.question', [
-                'question' => $question,
+                'question'        => $question,
                 'question_number' => $question_number,
                 'total_questions' => count(session('questions')),
-                'remaining_time' => $remainingTime
+                'remaining_time'  => $remainingTime,
             ]);
         } catch (\Exception $e) {
             \Log::error('Show Question Error: ' . $e->getMessage(), [
-                'exception' => $e,
-                'session_data' => session()->all(),
-                'question_number' => $question_number ?? null
+                'exception'       => $e,
+                'session_data'    => session()->all(),
+                'question_number' => $question_number ?? null,
             ]);
             return redirect()->route('exam.instructions')
                 ->with('error', 'An error occurred while loading the question. Please try again.');
         }
     }
-    
+
     public function saveAnswer(Request $request)
     {
         try {
             $validator = Validator::make($request->all(), [
-                'question_id' => 'required|exists:questions,id',
-                'answer' => 'required',
-                'current_question' => 'sometimes|numeric'
+                'question_id'      => 'required|exists:questions,id',
+                'answer'           => 'required',
+                'current_question' => 'sometimes|numeric',
             ]);
 
             if ($validator->fails()) {
                 return response()->json([
                     'success' => false,
-                    'errors' => $validator->errors()->all()
+                    'errors'  => $validator->errors()->all(),
                 ], 422);
             }
 
             // Save answer in session
-            $answers = session('answers', []);
+            $answers                        = session('answers', []);
             $answers[$request->question_id] = $request->answer;
             session(['answers' => $answers]);
 
             // Get current question number
-            $currentQuestionNumber = (int)($request->current_question ?? session('current_question', 0) + 1);
+            $currentQuestionNumber = (int) ($request->current_question ?? session('current_question', 0) + 1);
 
             // Update examinee progress
             $examinee = Examinee::where('token_id', session('token_id'))->first();
             if ($examinee) {
                 $examinee->update([
                     'last_question_number' => $currentQuestionNumber,
-                    'exam_progress' => [
+                    'exam_progress'        => [
                         'questions' => session('questions'),
-                        'answers' => $answers
-                    ]
+                        'answers'   => $answers,
+                    ],
                 ]);
             }
 
@@ -630,7 +482,7 @@ class ExamController extends Controller
             \Log::error('Save Answer Error: ' . $e->getMessage());
             return response()->json([
                 'success' => false,
-                'errors' => ['An unexpected error occurred while saving the answer. Please try again.']
+                'errors'  => ['An unexpected error occurred while saving the answer. Please try again.'],
             ], 500);
         }
     }
@@ -639,7 +491,7 @@ class ExamController extends Controller
     {
         try {
             // If exam is being submitted but wasn't properly started
-            if (!session()->has('token_id')) {
+            if (! session()->has('token_id')) {
                 return redirect()->route('exam.start')->with('error', 'Invalid exam session.');
             }
 
@@ -660,38 +512,63 @@ class ExamController extends Controller
             }
 
             $request->validate([
-                'certify' => 'required|accepted'
+                'certify' => 'required|accepted',
             ]);
 
-            $exam = Exam::first();
+            $exam      = Exam::where('is_active', 1)->first();
             $questions = Question::whereIn('id', session('questions'))->get();
-            $answers = session('answers', []);
-            $examinee = Examinee::where('token_id', session('token_id'))->first();
+            $answers   = session('answers', []);
+            $examinee  = Examinee::where('token_id', session('token_id'))->first();
 
-            if (!$examinee) {
+            if (! $examinee) {
                 return redirect()->route('exam.instructions')->with('error', 'Examinee not found. Please try again.');
             }
 
             $examinee->update([
                 'accepted_certification' => true,
-                'last_question_number' => null,
-                'exam_progress' => null
+                'last_question_number'   => null,
+                'exam_progress'          => null,
             ]);
 
-            if (!$questions->count()) {
+            if (! $questions->count()) {
                 // If no questions, still create empty responses and show results
                 $questions = Question::whereIn('id', session('questions', []))->get();
             }
 
             $score = 0;
 
-            foreach ($questions as $question) {
-                $userAnswer = $answers[$question->id] ?? null;
-                $isCorrect = false;
+            // foreach ($questions as $question) {
+            //     $userAnswer = $answers[$question->id] ?? null;
+            //     $isCorrect  = false;
 
-                // Record response even if empty
+            //     // Record response even if empty
+            //     if ($userAnswer !== null) {
+            //         $isCorrect = $this->normalizeAnswer($userAnswer) === $this->normalizeAnswer($question->correct_answer);
+            //         if ($isCorrect) {
+            //             $score++;
+            //         }
+            //     }
+
+            //     ExamResponse::create([
+            //         'examinee_id' => $examinee->id,
+            //         'question_id' => $question->id,
+            //         'response'    => $userAnswer ?? '',
+            //         'is_correct'  => $isCorrect,
+            //     ]);
+            // }
+
+            foreach ($questions as $question) {
+
+                $userAnswer = $answers[$question->id] ?? null;
+                $isCorrect  = false;
+
                 if ($userAnswer !== null) {
-                    $isCorrect = $this->normalizeAnswer($userAnswer) === $this->normalizeAnswer($question->correct_answer);
+
+                    $isCorrect = $this->isCorrectAnswer(
+                        $userAnswer,
+                        $question->correct_answer
+                    );
+
                     if ($isCorrect) {
                         $score++;
                     }
@@ -700,8 +577,8 @@ class ExamController extends Controller
                 ExamResponse::create([
                     'examinee_id' => $examinee->id,
                     'question_id' => $question->id,
-                    'response' => $userAnswer ?? '',
-                    'is_correct' => $isCorrect
+                    'response'    => $userAnswer ?? '',
+                    'is_correct'  => $isCorrect,
                 ]);
             }
 
@@ -709,47 +586,34 @@ class ExamController extends Controller
             Token::where('id', session('token_id'))->update([
                 'is_used' => true,
                 'used_at' => now(),
-                'status' => Token::STATUS_USED
+                'status'  => Token::STATUS_USED,
             ]);
 
             // Calculate proficiency level
             $totalQuestions = count($questions);
-            $percentage = $totalQuestions > 0 ? round(($score / $totalQuestions) * 100) : 0;
+            $percentage     = $totalQuestions > 0 ? round(($score / $totalQuestions) * 100) : 0;
 
-            if ($percentage >= 95) {
-                $proficiency = 'Passed';
-            } elseif ($percentage >= 90) {
-                $proficiency = 'Passed';
-            } elseif ($percentage >= 85) {
-                $proficiency = 'Passed';
-            } elseif ($percentage >= 80) {
-                $proficiency = 'Passed';
-            } elseif ($percentage >= 76) {
-                $proficiency = 'Passed';
-            } elseif ($percentage == 75) {
-                $proficiency = 'Passed';
-            } else {
-                $proficiency = 'Failed';
-            }
+            $proficiency = $percentage >= 70 ? 'Passed' : 'Failed';
 
             // Create exam result record
             ExamResult::create([
-                'examinee_id' => $examinee->id,
-                'exam_id' => $exam->id,
-                'score' => $score,
+                'examinee_id'     => $examinee->id,
+                'exam_id'         => $exam->id,
+                'score'           => $score,
                 'total_questions' => $totalQuestions,
-                'percentage' => $percentage,
-                'rating' => $proficiency,
-                'status' => 'completed'
+                'percentage'      => $percentage,
+                'rating'          => $proficiency,
+                'status'          => 'completed',
             ]);
 
             // Store results in session FIRST
             session([
-                'exam_score' => $score,
-                'total_questions' => $totalQuestions,
-                'proficiency' => $proficiency,
-                'exam_submitted' => true,
-                'examinee_full_name' => session('examinee_full_name')
+                'exam_score'         => $score,
+                'total_questions'    => $totalQuestions,
+                'proficiency'        => $proficiency,
+                'exam_submitted'     => true,
+                'examinee_full_name' => session('examinee_full_name'),
+                'exam_title'         => $exam->title,
             ]);
 
             // Clear other exam data from session
@@ -759,13 +623,13 @@ class ExamController extends Controller
                 'exam_end_time',
                 'questions',
                 'current_question',
-                'answers'
+                'answers',
             ]);
 
             \Log::info('Exam submitted successfully', [
-                'examinee_id' => $examinee->id,
-                'score' => $score,
-                'total_questions' => $totalQuestions
+                'examinee_id'     => $examinee->id,
+                'score'           => $score,
+                'total_questions' => $totalQuestions,
             ]);
 
             \Log::debug('Session before redirect', session()->all());
@@ -776,13 +640,14 @@ class ExamController extends Controller
             \Log::error('Submit Exam Error: ' . $e->getMessage());
             \Log::debug('Redirecting to results', [
                 'session_data' => session()->all(),
-                'route' => route('exam.results')
+                'route'        => route('exam.results'),
             ]);
             return redirect()->route('exam.instructions')->with('error', 'An unexpected error occurred while submitting your exam. Please contact the administrator.');
         }
     }
 
-    private function normalizeAnswer($text) {
+    private function normalizeAnswer($text)
+    {
         return strtolower(
             preg_replace('/\s+/', ' ',
                 preg_replace('/[^a-zA-Z0-9\s]/', '', trim($text))
@@ -790,9 +655,30 @@ class ExamController extends Controller
         );
     }
 
+    private function isCorrectAnswer($userAnswer, $correctAnswers): bool
+    {
+        $userAnswer = $this->normalizeAnswer($userAnswer);
+
+        if (! is_array($correctAnswers)) {
+            $correctAnswers = [$correctAnswers];
+        }
+
+        foreach ($correctAnswers as $answer) {
+
+            if (
+                $userAnswer ===
+                $this->normalizeAnswer($answer)
+            ) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     public function showCertification()
     {
-        if (!session()->has('exam_started')) {
+        if (! session()->has('exam_started')) {
             return redirect()->route('exam.instructions')->with('error', 'Please start the exam first.');
         }
 
@@ -807,26 +693,27 @@ class ExamController extends Controller
 
     public function showResults()
     {
-        if (!session()->has('exam_submitted')) {
+        if (! session()->has('exam_submitted')) {
             \Log::error('Attempt to access results without submission', [
-                'session_data' => session()->all()
+                'session_data' => session()->all(),
             ]);
             return redirect()->route('exam.start')->with('error', 'Please complete an exam first to view results.');
         }
-        
+
         // Verify we have all required result data
-        if (!session()->has('exam_score') || !session()->has('total_questions') || !session()->has('proficiency')) {
+        if (! session()->has('exam_score') || ! session()->has('total_questions') || ! session()->has('proficiency')) {
             \Log::error('Incomplete results data in session', [
-                'session_data' => session()->all()
+                'session_data' => session()->all(),
             ]);
             return redirect()->route('exam.start')->with('error', 'Exam results data is incomplete. Please contact support.');
         }
-        
+
         return view('exam.results', [
-            'examinee' => session('examinee_full_name'),
-            'score' => session('exam_score'),
-            'total' => session('total_questions'),
-            'proficiency' => session('proficiency')
+            'exam_title'  => session('exam_title'),
+            'examinee'    => session('examinee_full_name'),
+            'score'       => session('exam_score'),
+            'total'       => session('total_questions'),
+            'proficiency' => session('proficiency'),
         ]);
     }
 
@@ -834,100 +721,100 @@ class ExamController extends Controller
     {
         try {
             \Log::debug('Finishing exam', ['session' => session()->all()]);
-            
-            $message = session()->has('exam_score') 
-                ? 'Exam session closed. Thank you!' 
+
+            $message = session()->has('exam_score')
+                ? 'Exam session closed. Thank you!'
                 : 'Session cleared';
-                
+
             session()->flush();
-            
+
             return redirect()->route('welcome')->with('success', $message);
         } catch (\Exception $e) {
             \Log::error('Finish Exam Error: ' . $e->getMessage());
             return redirect()->route('welcome')->with('error', 'An error occurred while closing the session.');
         }
     }
-    
+
     public function getSubunits(Request $request)
     {
-        $unitId = $request->unitId;
-        $subunit = Subunit::select('SubUnitId','Description')
-                        ->where('UnitId',$unitId)
-                        ->where('IsActive',1)
-                        ->get();                                              
-        return response()->json($subunit);          
+        $unitId  = $request->unitId;
+        $subunit = Subunit::select('SubUnitId', 'Description')
+            ->where('UnitId', $unitId)
+            ->where('IsActive', 1)
+            ->get();
+        return response()->json($subunit);
     }
 
     public function getStations(Request $request)
     {
         $subunitId = $request->subunitId;
-        $station = Station::select('StationId','Name')
-                        ->where('SubUnitId',$subunitId)
-                        ->where('IsActive',1)
-                        ->get();                                              
-        return response()->json($station);          
+        $station   = Station::select('StationId', 'Name')
+            ->where('SubUnitId', $subunitId)
+            ->where('IsActive', 1)
+            ->get();
+        return response()->json($station);
     }
 
     public function resumeExam()
     {
         try {
             $examinee = Examinee::where('token_id', session('token_id'))->first();
-            
-            if (!$examinee) {
+
+            if (! $examinee) {
                 \Log::error('Resume Exam: No examinee found for token_id: ' . session('token_id'));
                 return redirect()->route('exam.instructions')->with('error', 'Examinee record not found.');
             }
 
-            if (!$examinee->last_question_number || empty($examinee->exam_progress)) {
+            if (! $examinee->last_question_number || empty($examinee->exam_progress)) {
                 \Log::error('Resume Exam: No progress data found', [
-                    'examinee_id' => $examinee->id,
-                    'has_last_question' => !empty($examinee->last_question_number),
-                    'has_exam_progress' => !empty($examinee->exam_progress)
+                    'examinee_id'       => $examinee->id,
+                    'has_last_question' => ! empty($examinee->last_question_number),
+                    'has_exam_progress' => ! empty($examinee->exam_progress),
                 ]);
                 return redirect()->route('exam.instructions')->with('error', 'No exam progress to resume.');
             }
 
-            $exam = Exam::first();
-            if (!$exam) {
+            $exam = Exam::where('is_active', 1)->first();
+            if (! $exam) {
                 \Log::error('Resume Exam: No exam found');
                 return redirect()->route('exam.instructions')->with('error', 'Exam not found.');
             }
 
             // Validate exam progress data
-            if (!isset($examinee->exam_progress['questions']) || !is_array($examinee->exam_progress['questions'])) {
+            if (! isset($examinee->exam_progress['questions']) || ! is_array($examinee->exam_progress['questions'])) {
                 \Log::error('Resume Exam: Invalid exam_progress format', ['exam_progress' => $examinee->exam_progress]);
                 return redirect()->route('exam.instructions')->with('error', 'Invalid exam progress data.');
             }
 
             // Calculate remaining time (max duration or remaining time)
             $originalDuration = $exam->duration_minutes * 60;
-            $elapsedTime = $examinee->updated_at->diffInSeconds(now());
-            $remainingTime = max(0, $originalDuration - $elapsedTime);
+            $elapsedTime      = $examinee->updated_at->diffInSeconds(now());
+            $remainingTime    = max(0, $originalDuration - $elapsedTime);
 
             // Restore exam session
             session([
-                'exam_started' => true,
-                'exam_start_time' => now()->subSeconds($originalDuration - $remainingTime)->toDateTimeString(),
-                'exam_end_time' => now()->addSeconds($remainingTime)->toDateTimeString(),
-                'questions' => $examinee->exam_progress['questions'],
+                'exam_started'     => true,
+                'exam_start_time'  => now()->subSeconds($originalDuration - $remainingTime)->toDateTimeString(),
+                'exam_end_time'    => now()->addSeconds($remainingTime)->toDateTimeString(),
+                'questions'        => $examinee->exam_progress['questions'],
                 'current_question' => $examinee->last_question_number - 1, // Convert to 0-based index
-                'answers' => $examinee->exam_progress['answers'] ?? []
+                'answers'          => $examinee->exam_progress['answers'] ?? [],
             ]);
 
             \Log::info('Exam resumed successfully', [
-                'examinee_id' => $examinee->id,
+                'examinee_id'          => $examinee->id,
                 'last_question_number' => $examinee->last_question_number,
-                'remaining_time' => $remainingTime
+                'remaining_time'       => $remainingTime,
             ]);
 
             return redirect()->route('exam.question', [
-                'question_number' => $examinee->last_question_number
+                'question_number' => $examinee->last_question_number,
             ]);
 
         } catch (\Exception $e) {
             \Log::error('Resume Exam Error: ' . $e->getMessage(), [
                 'exception' => $e,
-                'trace' => $e->getTraceAsString()
+                'trace'     => $e->getTraceAsString(),
             ]);
             return redirect()->route('exam.instructions')->with('error', 'Failed to resume exam. Please start a new exam.');
         }
