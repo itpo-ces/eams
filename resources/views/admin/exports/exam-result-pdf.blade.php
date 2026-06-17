@@ -202,7 +202,7 @@
 
         <p style="margin-top: 30px;">
 
-            <strong><u>{{ auth()->user()->full_name }}</u></strong><br>
+            <strong><u>{{ auth()->user()->full_name ?? 'JOEDHEL LLOYD E OBORDO' }}</u></strong><br>
             Police Captain<br>
             Instructor, ComProgC
         </p>

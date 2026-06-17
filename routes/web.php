@@ -18,6 +18,8 @@ Route::get('/', function () {
     return view('welcome');
 })->name('welcome');
 
+Route::post('/download-result', [ExamResultController::class, 'downloadByToken'])->name('result.download.by.token');
+
 Route::middleware(['exam.date', 'check.abandoned.exam'])->group(function () {
     Route::get('/exam/start', [ExamController::class, 'start'])->name('exam.start');
     Route::post('/exam/validate-token', [ExamController::class, 'validateToken'])->name('exam.validate-token');

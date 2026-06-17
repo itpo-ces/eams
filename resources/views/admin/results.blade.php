@@ -169,6 +169,20 @@
                                 </div>
                             </div>
                         </div>
+                        <div class="row">
+                            <div class="col-md-12">
+                                <div class="form-group">
+                                    <label for="ratingFilter">Rating</label>
+                                    <select class="form-control select2bs4" name="ratingFilter" id="ratingFilter"
+                                        style="width: 100%;">
+                                        <option value="all">All</option>
+                                        @foreach ($ratings as $rating)
+                                            <option value="{{ $rating }}">{{ $rating }}</option>
+                                        @endforeach
+                                    </select>
+                                </div>
+                            </div>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -320,6 +334,7 @@
                         d.nameFilter = $('#nameFilter').val();
                         d.designationFilter = $('#designationFilter').val();
                         d.unitFilter = $('#unitFilter').val();
+                        d.ratingFilter = $('#ratingFilter').val();
                         // Convert -1 to a very large number for server-side processing
                         if (d.length === -1) {
                             d.length = 1000000; // Or whatever maximum you want to support
@@ -438,7 +453,7 @@
                 createdRow: function(row, data, dataIndex) {
                     var rating = data.rating;
                     var $ratingCell = $(row).find(
-                    'td:eq(9)'); // Rating is the 9th column (0-based index 8)
+                        'td:eq(9)'); // Rating is the 9th column (0-based index 8)
 
                     if (rating.includes('Failed')) {
                         $ratingCell.css('color', '#dc3545');
@@ -451,9 +466,10 @@
             });
 
             // Filter event handlers
-            $('#examFilter, #nameFilter, #designationFilter, #unitFilter').on('change keyup', function() {
-                table.ajax.reload();
-            });
+            $('#examFilter, #nameFilter, #designationFilter, #unitFilter, #ratingFilter').on('change keyup',
+                function() {
+                    table.ajax.reload();
+                });
 
             // Reset filters button
             $('#resetFilters').click(function() {
@@ -463,11 +479,13 @@
                     name: $('#nameFilter').val('all'),
                     designation: $('#designationFilter').val('all'),
                     unit: $('#unitFilter').val('all'),
+                    rating: $('#ratingFilter').val('all'),
                 };
 
                 // Check if any filter is not at its default value
                 const needsReset = currentFilters.exam !== '' || currentFilters.name !== '' ||
-                    currentFilters.designation !== '' || currentFilters.unit !== '';
+                    currentFilters.designation !== '' || currentFilters.unit !== '' || currentFilters
+                    .rating !== '';
 
                 // Only reset if needed
                 if (needsReset) {
@@ -476,6 +494,7 @@
                     $('#nameFilter').val('all').trigger('change');
                     $('#designationFilter').val('all').trigger('change');
                     $('#unitFilter').val('all').trigger('change');
+                    $('#ratingFilter').val('all').trigger('change');
                     // Reload DataTable
                     $('#resultsTable').DataTable().ajax.reload();
                 }

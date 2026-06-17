@@ -1,12 +1,12 @@
 <?php
 namespace App\Http\Controllers\Admin;
 
-use App\Exports\ExamResultExport;
 use App\Exports\ExamResultsExport;
 use App\Http\Controllers\Controller;
 use App\Models\Exam;
 use App\Models\Examinee;
 use App\Models\ExamResult;
+use App\Models\Token;
 use App\Models\Unit;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
@@ -31,7 +31,9 @@ class ExamResultController extends Controller
         $units        = Unit::whereIn('UnitId', Examinee::distinct()->pluck('unit'))
             ->pluck('OrderNumberPrefix', 'UnitId');
 
-        return view('admin.results', compact('exams', 'examinees', 'designations', 'units'));
+        $ratings = ExamResult::select('rating')->distinct()->get()->pluck('rating');
+
+        return view('admin.results', compact('exams', 'examinees', 'designations', 'units', 'ratings'));
     }
 
     public function postResultsData(Request $request)
@@ -42,6 +44,7 @@ class ExamResultController extends Controller
                 'nameFilter'        => 'nullable|string',
                 'designationFilter' => 'nullable|string',
                 'unitFilter'        => 'nullable|string',
+                'ratingFilter'      => 'nullable|string',
                 'start'             => 'integer|min:0',
                 'length'            => 'integer|min:1|max:1000',
                 'draw'              => 'required|integer',
@@ -89,6 +92,10 @@ class ExamResultController extends Controller
                 $query->whereHas('examinee', function ($q) use ($validated) {
                     $q->where('unit', $validated['unitFilter']);
                 });
+            }
+
+            if (($validated['ratingFilter'] ?? 'all') != 'all') {
+                $query->where('rating', $validated['ratingFilter']);
             }
 
             // Get total count before pagination
@@ -155,83 +162,90 @@ class ExamResultController extends Controller
         </div>';
     }
 
-    public function exportResultOrig($id, $exam_id, $type = 'excel')
-    {
-        try {
-            $result = ExamResult::with(['examinee', 'exam', 'examinee.responses.question'])
-                ->findOrFail($id);
+    // public function exportResult($id, $type = 'excel')
+    // {
+    //     try {
 
-            $filename = 'Exam_Result_' . str_replace(' ', '_', $result->examinee->full_name) . '_' . now()->format('Ymd_His');
+    //         $result = ExamResult::with([
+    //             'examinee',
+    //             'exam',
+    //             'examinee.responses.question',
+    //         ])->findOrFail($id);
 
-            if ($type === 'pdf') {
-                $pdf = Pdf::loadView('admin.exports.exam-result-pdf', ['result' => $result]);
-                return $pdf->download($filename . '.pdf');
-            }
+    //         // Only responses belonging to the current exam
+    //         $responses = $result->examinee->responses
+    //             ->filter(function ($response) use ($result) {
+    //                 return $response->question &&
+    //                 $response->question->exam_id == $result->exam_id;
+    //             })
+    //             ->values();
 
-            // Default to Excel export
-            return Excel::download(
-                new ExamResultExport($result),
-                $filename . '.xlsx'
-            );
+    //         $filename = 'Exam_Result_' .
+    //         str_replace(' ', '_', $result->examinee->full_name) .
+    //         '_' .
+    //         now()->format('Ymd_His');
 
-        } catch (\Exception $e) {
-            \Log::error("Export failed for result ID {$id}: " . $e->getMessage());
-            return back()->with('error', 'Failed to generate export. Please try again.');
-        }
-    }
+    //         if ($type === 'pdf') {
+
+    //             $pdf = Pdf::loadView(
+    //                 'admin.exports.exam-result-pdf',
+    //                 [
+    //                     'result'    => $result,
+    //                     'responses' => $responses,
+    //                 ]
+    //             );
+
+    //             return $pdf->download($filename . '.pdf');
+    //         }
+
+    //         return Excel::download(
+    //             new ExamResultExport($result),
+    //             $filename . '.xlsx'
+    //         );
+
+    //     } catch (\Exception $e) {
+
+    //         \Log::error(
+    //             "Export failed for result ID {$id}: " .
+    //             $e->getMessage()
+    //         );
+
+    //         return back()->with(
+    //             'error',
+    //             'Failed to generate export. Please try again.'
+    //         );
+    //     }
+    // }
 
     public function exportResult($id, $type = 'excel')
     {
         try {
-
             $result = ExamResult::with([
                 'examinee',
                 'exam',
                 'examinee.responses.question',
             ])->findOrFail($id);
 
-            // Only responses belonging to the current exam
-            $responses = $result->examinee->responses
-                ->filter(function ($response) use ($result) {
-                    return $response->question &&
-                    $response->question->exam_id == $result->exam_id;
-                })
-                ->values();
-
-            $filename = 'Exam_Result_' .
-            str_replace(' ', '_', $result->examinee->full_name) .
-            '_' .
-            now()->format('Ymd_His');
-
-            if ($type === 'pdf') {
-
-                $pdf = Pdf::loadView(
-                    'admin.exports.exam-result-pdf',
-                    [
-                        'result'    => $result,
-                        'responses' => $responses,
-                    ]
-                );
-
-                return $pdf->download($filename . '.pdf');
+            if (! $result->examinee) {
+                throw new \Exception('Examinee not found for result ID ' . $id);
             }
 
-            return Excel::download(
-                new ExamResultExport($result),
-                $filename . '.xlsx'
-            );
+            $responses = $result->examinee->responses
+                ->filter(function ($response) use ($result) {
+                    return $response->question && $response->question->exam_id == $result->exam_id;
+                })->values();
+
+            $filename = 'Exam_Result_' . str_replace(' ', '_', $result->examinee->full_name) . '_' . now()->format('Ymd_His');
+
+            if ($type === 'pdf') {
+                return $this->generatePdf($result, $responses, $filename);
+            }
+
+            return Excel::download(new ExamResultExport($result), $filename . '.xlsx');
 
         } catch (\Exception $e) {
-
-            \Log::error(
-                "Export failed for result ID {$id}: " .
-                $e->getMessage()
-            );
-
-            return back()->with(
-                'error',
-                'Failed to generate export. Please try again.'
-            );
+            \Log::error("Export failed for result ID {$id}: " . $e->getMessage());
+            return back()->with('error', 'Failed to generate export. Please try again.');
         }
     }
 
@@ -256,5 +270,84 @@ class ExamResultController extends Controller
             \Log::error('Export all results failed: ' . $e->getMessage());
             return back()->with('error', 'Failed to export results. Please try again.');
         }
+    }
+
+    private function generatePdf($result, $responses, $filename)
+    {
+        $pdf = Pdf::loadView('admin.exports.exam-result-pdf', [
+            'result'    => $result,
+            'responses' => $responses,
+        ]);
+        return $pdf->download($filename . '.pdf');
+    }
+
+    // public function downloadByToken(Request $request)
+    // {
+    //     $request->validate([
+    //         'token' => 'required|string',
+    //     ]);
+
+    //     $tokenString = $request->input('token');
+
+    //     // Find the token record
+    //     $token = Token::where('token', $tokenString)->first();
+    //     if (! $token) {
+    //         return back()->with('error', 'Invalid token. Please check and try again.');
+    //     }
+
+    //     // Find the examinee linked to this token
+    //     $examinee = Examinee::where('token_id', $token->id)->first();
+    //     if (! $examinee) {
+    //         return back()->with('error', 'No examinee found for this token.');
+    //     }
+
+    //     // Get the most recent exam result for this examinee
+    //     $result = ExamResult::where('examinee_id', $examinee->id)
+    //         ->orderBy('created_at', 'desc')
+    //         ->first();
+
+    //     if (! $result) {
+    //         return back()->with('error', 'No exam result found for this token.');
+    //     }
+
+    //     // Reuse the existing export logic for PDF
+    //     return $this->exportResult($result->id, 'pdf');
+    // }
+
+    public function downloadByToken(Request $request)
+    {
+        $request->validate(['token' => 'required|string']);
+
+        $token = Token::where('token', $request->token)->first();
+        if (! $token) {
+            return back()->with('error', 'Invalid token.');
+        }
+
+        $examinee = Examinee::where('token_id', $token->id)->first();
+        if (! $examinee) {
+            return back()->with('error', 'No examinee found for this token.');
+        }
+
+        $result = ExamResult::where('examinee_id', $examinee->id)
+            ->orderBy('created_at', 'desc')
+            ->first();
+
+        if (! $result) {
+            return back()->with('error', 'No exam result found.');
+        }
+
+        // Load relationships (if not already)
+        $result->load(['exam', 'examinee.responses.question']);
+
+        // Filter responses
+        $responses = $result->examinee->responses
+            ->filter(function ($response) use ($result) {
+                return $response->question && $response->question->exam_id == $result->exam_id;
+            })->values();
+
+        $filename = 'Exam_Result_' . str_replace(' ', '_', $result->examinee->full_name) . '_' . now()->format('Ymd_His');
+
+        // Generate PDF directly (reuse the private method)
+        return $this->generatePdf($result, $responses, $filename);
     }
 }
