@@ -119,6 +119,8 @@ Route::middleware(['auth', '2fa'])->group(function () {
     Route::post('/results/export-all', [ExamResultController::class, 'exportAllResults'])
         ->name('results.export-all');
 
+    Route::post('/export-combined-results', [ExamResultController::class, 'exportCombinedResults'])->name('export.combined');
+
     ////////////////////////////////////////////////////
     // Results Routes
     Route::get('/resultss', [ResultController::class, 'index'])->name('resultss.auto.index');

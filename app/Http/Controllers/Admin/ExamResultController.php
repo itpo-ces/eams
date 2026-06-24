@@ -2,6 +2,8 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Exports\ExamResultsExport;
+use App\Exports\ExamResultExport;
+use App\Exports\ExamResultsCombinedExport;
 use App\Http\Controllers\Controller;
 use App\Models\Exam;
 use App\Models\Examinee;
@@ -11,6 +13,7 @@ use App\Models\Unit;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
 use Maatwebsite\Excel\Facades\Excel;
 
@@ -141,7 +144,7 @@ class ExamResultController extends Controller
             ]);
 
         } catch (\Exception $e) {
-            \Log::error('Error in postResultsData: ' . $e->getMessage());
+            Log::error('Error in postResultsData: ' . $e->getMessage());
             return response()->json([
                 'message' => 'An error occurred while processing the request',
             ], 500);
@@ -244,7 +247,7 @@ class ExamResultController extends Controller
             return Excel::download(new ExamResultExport($result), $filename . '.xlsx');
 
         } catch (\Exception $e) {
-            \Log::error("Export failed for result ID {$id}: " . $e->getMessage());
+            Log::error("Export failed for result ID {$id}: " . $e->getMessage());
             return back()->with('error', 'Failed to generate export. Please try again.');
         }
     }
@@ -267,8 +270,28 @@ class ExamResultController extends Controller
             );
 
         } catch (\Exception $e) {
-            \Log::error('Export all results failed: ' . $e->getMessage());
+            Log::error('Export all results failed: ' . $e->getMessage());
             return back()->with('error', 'Failed to export results. Please try again.');
+        }
+    }
+
+    public function exportCombinedResults(Request $request)
+    {
+        try {
+            $filters = [
+                'nameFilter'        => $request->input('nameFilter', 'all'),
+                'designationFilter' => $request->input('designationFilter', 'all'),
+                'unitFilter'        => $request->input('unitFilter', 'all'),
+                // examFilter is intentionally omitted
+            ];
+
+            return Excel::download(
+                new ExamResultsCombinedExport($filters),
+                'Combined_Exam_Results_' . now()->format('Ymd_His') . '.xlsx'
+            );
+        } catch (\Exception $e) {
+            Log::error('Export combined results failed: ' . $e->getMessage());
+            return back()->with('error', 'Failed to export combined results.');
         }
     }
 

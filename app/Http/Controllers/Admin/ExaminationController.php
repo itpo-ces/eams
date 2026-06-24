@@ -95,7 +95,7 @@ class ExaminationController extends Controller
             ]);
 
         } catch (\Exception $e) {
-            \Log::error('Error in postResultsData: ' . $e->getMessage());
+            Log::error('Error in postResultsData: ' . $e->getMessage());
             return response()->json([
                 'message' => 'An error occurred while processing the request'
             ], 500);
@@ -175,8 +175,8 @@ class ExaminationController extends Controller
                 'exam' => $exam
             ], 201);
         } catch (\Exception $e) {
-            \Log::error('Exam creation error: ' . $e->getMessage());
-            \Log::error($e->getTraceAsString());
+            Log::error('Exam creation error: ' . $e->getMessage());
+            Log::error($e->getTraceAsString());
             return response()->json([
                 'success' => false,
                 'message' => 'An error occurred while creating the exam'
@@ -225,8 +225,8 @@ class ExaminationController extends Controller
                 'exam' => $exam
             ], 200);
         } catch (\Exception $e) {
-            \Log::error('Exam update error: ' . $e->getMessage());
-            \Log::error($e->getTraceAsString());
+            Log::error('Exam update error: ' . $e->getMessage());
+            Log::error($e->getTraceAsString());
             return response()->json([
                 'success' => false,
                 'message' => 'An error occurred while updating the exam'
@@ -261,8 +261,8 @@ class ExaminationController extends Controller
                 'message' => 'Exam deleted successfully',
             ], 200);
         } catch (\Exception $e) {
-            \Log::error('Exam deletion error: ' . $e->getMessage());
-            \Log::error($e->getTraceAsString());
+            Log::error('Exam deletion error: ' . $e->getMessage());
+            Log::error($e->getTraceAsString());
             return response()->json([
                 'success' => false,
                 'message' => 'An error occurred while deleting the exam'
@@ -297,8 +297,8 @@ class ExaminationController extends Controller
                 'message' => 'Exam restored successfully',
             ], 200);
         } catch (\Exception $e) {
-            \Log::error('Exam restoration error: ' . $e->getMessage());
-            \Log::error($e->getTraceAsString());
+            Log::error('Exam restoration error: ' . $e->getMessage());
+            Log::error($e->getTraceAsString());
             return response()->json([
                 'success' => false,
                 'message' => 'An error occurred while restoring the exam'
