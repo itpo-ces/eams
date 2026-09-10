@@ -149,7 +149,7 @@
                 </div>
                 <div class="modal-body">
                     <p class="text-justify">I, <strong>{{ session('examinee_full_name') ?? '' }}</strong>, affirm that I
-                        personally took the online test for Computer Programming Course (ComProgC) without any forms of
+                        personally took the online test without any forms of
                         assistance, whatsoever, during the test.</p>
 
                     <form id="certification-form">

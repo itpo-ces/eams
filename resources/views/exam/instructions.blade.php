@@ -86,7 +86,7 @@
                 <div class="modal-body">
                     <p class="text-justify">
                         I, <strong>{{ session('examinee_full_name') ?? '' }}</strong>, commit myself to take the online test
-                        for Computer Programming Course (ComProgC) and will take the same with all honesty and integrity.
+                        without any forms of assistance, whatsoever, and will take the same with all honesty and integrity.
                         I bound myself to be held liable for dishonesty and conduct unbecoming of a police officer if I
                         undertake fraud and misrepresentation in taking the said test.
                     </p>
