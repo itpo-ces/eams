@@ -204,7 +204,7 @@
 
             <strong><u>{{ auth()->user()->full_name ?? 'JOEDHEL LLOYD E OBORDO' }}</u></strong><br>
             Police Captain<br>
-            Instructor, ComProgC
+            Instructor, WDC
         </p>
     </div>
 
